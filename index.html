@@ -279,23 +279,31 @@ function draw(){
     }
     return `<div><i>${bars}</i><span>${t}</span></div>`}).join('');
 }
-// Recordings: put files in an "audio" folder beside this page, named after each name in small letters,
-// such as audio/caoimhe.mp3 or audio/caoimhe.m4a. A name with no file is shown without sound.
-const clips={},silent=$('note').textContent;
+// Recordings: put files in an "audio" folder beside this page, in small letters with no spaces: the name, then the speed.
+// For example audio/tsehayslow.mp3, audio/tsehaynormal.mp3 and audio/tsehayfast.mp3 (.m4a and .wav also work).
+// The normal one is needed. If slow or fast is missing, the normal one is played slower or faster instead.
+const clips={},silent=$('note').textContent,types=['mp3','m4a','wav'];
 let clip;
 function label(){$('note').textContent=clips[names[cur].n]?'Example names. Choose one and press “Say it” to listen.':silent}
-async function find(n){
-  for(const type of ['mp3','m4a']){
-    const url='audio/'+n.toLowerCase()+'.'+type;
-    try{if((await fetch(url,{method:'HEAD'})).ok){const a=new Audio(url);a.preload='auto';clips[n]=a;return label()}}catch{}
+async function look(file,order){
+  for(const type of order){
+    const url='audio/'+file+'.'+type;
+    try{if((await fetch(url,{method:'HEAD'})).ok){const a=new Audio(url);a.preload='auto';return {a,type}}}catch{}
   }
+}
+async function find(n){
+  const f=n.toLowerCase(),normal=await look(f+'normal',types)||await look(f,types);
+  if(!normal)return;
+  clips[n]={Normal:normal.a};label();
+  const order=[normal.type,...types.filter(t=>t!==normal.type)];
+  for(const v of ['Slow','Fast'])look(f+v.toLowerCase(),order).then(x=>{if(x)clips[n][v]=x.a});
 }
 let turn=0;
 async function play(){
-  clearTimeout(timer);clip?.pause();const me=++turn;clip=clips[names[cur].n];
+  clearTimeout(timer);clip?.pause();const me=++turn,set=clips[names[cur].n];clip=set&&(set[speed]||set.Normal);
   const box=$('syl'),parts=[...box.children];let wait=pace[speed];
   if(clip){
-    clip.currentTime=0;clip.playbackRate={Slow:.7,Normal:1,Fast:1.3}[speed];
+    clip.currentTime=0;clip.playbackRate=set[speed]?1:{Slow:.7,Fast:1.3}[speed];
     try{await clip.play();if(isFinite(clip.duration))wait=clip.duration*1000/clip.playbackRate/parts.length}catch{}
     if(me!==turn)return;
   }
