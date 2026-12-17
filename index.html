@@ -102,7 +102,7 @@ button[aria-pressed=true]{background:var(--ink);color:#fff}
 <p id="about" aria-live="polite">Said KEE-va in some places and KWEE-va in others. Only Caoimhe can tell you which.</p>
 </div></div>
 <div class="pick" role="group" aria-label="Choose an example name" id="pick"></div>
-<p class="note">Example names, shown without sound. Real recordings will come from the people who own the names.</p>
+<p class="note" id="note">Example names, shown without sound. Real recordings will come from the people who own the names.</p>
 </div>
 </div>
 </div></header>
@@ -279,12 +279,30 @@ function draw(){
     }
     return `<div><i>${bars}</i><span>${t}</span></div>`}).join('');
 }
-function play(){
-  clearTimeout(timer);const box=$('syl'),parts=[...box.children];
+// Recordings: put files in an "audio" folder beside this page, named after each name in small letters,
+// such as audio/caoimhe.mp3 or audio/caoimhe.m4a. A name with no file is shown without sound.
+const clips={},silent=$('note').textContent;
+let clip;
+function label(){$('note').textContent=clips[names[cur].n]?'Example names. Choose one and press “Say it” to listen.':silent}
+async function find(n){
+  for(const type of ['mp3','m4a']){
+    const url='audio/'+n.toLowerCase()+'.'+type;
+    try{if((await fetch(url,{method:'HEAD'})).ok){const a=new Audio(url);a.preload='auto';clips[n]=a;return label()}}catch{}
+  }
+}
+let turn=0;
+async function play(){
+  clearTimeout(timer);clip?.pause();const me=++turn;clip=clips[names[cur].n];
+  const box=$('syl'),parts=[...box.children];let wait=pace[speed];
+  if(clip){
+    clip.currentTime=0;clip.playbackRate={Slow:.7,Normal:1,Fast:1.3}[speed];
+    try{await clip.play();if(isFinite(clip.duration))wait=clip.duration*1000/clip.playbackRate/parts.length}catch{}
+    if(me!==turn)return;
+  }
   const step=k=>{
     box.classList.toggle('on',k<parts.length);
     parts.forEach((p,j)=>p.classList.toggle('lit',j===k));
-    if(k<parts.length)timer=setTimeout(step,pace[speed],k+1);
+    if(k<parts.length)timer=setTimeout(step,wait,k+1);
   };step(0);
 }
 function group(box,labels,start,pick){
@@ -292,8 +310,8 @@ function group(box,labels,start,pick){
     b.onclick=()=>{press(box,i);pick(i);play()};box.append(b)});press(box,start);
 }
 group($('speed'),Object.keys(pace),1,i=>speed=Object.keys(pace)[i]);
-group($('pick'),names.map(x=>x.n),0,i=>{cur=i;draw()});
-$('play').onclick=play;draw();
+group($('pick'),names.map(x=>x.n),0,i=>{cur=i;draw();label()});
+$('play').onclick=play;draw();names.forEach(x=>find(x.n));
 $('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText($('mail').textContent);$('copy').textContent='Copied'}
   catch{getSelection().selectAllChildren($('mail'));$('copy').textContent='Address selected'}
